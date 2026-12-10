@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#c8553d">
+<title>Tab</title>
+<style>
+/* ---------- Styles ---------- */
+:root {
+  --bg: #faf7f2; --card: #ffffff; --text: #2a2420; --muted: #7a6f66; --line: #e9e2d8;
+  --accent: #c8553d; --accent-ink: #ffffff; --accent-soft: #f7e6df;
+  --ok: #2f7d4f; --bad: #b3261e;
+  --radius: 14px; --shadow: 0 1px 2px rgba(42,36,32,.06), 0 4px 16px rgba(42,36,32,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171411; --card: #221e1a; --text: #f2ece5; --muted: #a3988d; --line: #3a332c;
+    --accent: #e8836a; --accent-ink: #1b1612; --accent-soft: #3b2720;
+    --ok: #74c592; --bad: #f2867d; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+.wrap { max-width: 640px; margin: 0 auto; padding: 8px 16px 64px; }
+
+header.top { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.brand { font-weight: 800; font-size: 22px; letter-spacing: -.02em; color: var(--accent); margin-right: 4px; }
+header.top select { flex: 1; min-width: 0; }
+.grow { flex: 1; }
+
+input, select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); min-height: 44px; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+input:disabled, select:disabled { opacity: .6; }
+input[type=checkbox] { width: 20px; height: 20px; min-height: 0; padding: 0; accent-color: var(--accent); flex: none; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-weight: 600; white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.danger { color: var(--bad); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.small { min-height: 34px; padding: 0 12px; font-size: 14px; }
+.icon-btn { width: 44px; padding: 0; font-size: 20px; flex: none; }
+.link { background: none; border: 0; color: var(--accent); font-weight: 600; padding: 8px 0; cursor: pointer; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 12px 0; box-shadow: var(--shadow); }
+.trip-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.trip-head h1 { margin: 0; font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
+.total { font-size: 30px; font-weight: 800; letter-spacing: -.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+h2 { font-size: 17px; margin: 0 0 10px; }
+
+.tabs { display: flex; gap: 4px; background: var(--line); padding: 4px; border-radius: 12px; margin: 12px 0; }
+.tabs button { flex: 1; border: 0; background: none; padding: 8px; border-radius: 9px; font-weight: 600; color: var(--muted); cursor: pointer; min-height: 40px; }
+.tabs button[aria-selected=true] { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+
+.toolbar { display: flex; gap: 8px; margin: 12px 0; }
+.toolbar .btn { flex: 1; }
+.list { list-style: none; margin: 0; padding: 0; }
+.item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); margin-bottom: 8px; width: 100%; text-align: left; cursor: pointer; }
+div.item { cursor: default; }
+.item:hover { border-color: var(--muted); }
+div.item:hover { border-color: var(--line); }
+.item .em { font-size: 22px; width: 32px; text-align: center; flex: none; }
+.item .body { flex: 1; min-width: 0; }
+.item .title { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .meta { display: block; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .amt { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.item.payment { background: transparent; border-style: dashed; }
+.item.payment .em { color: var(--accent); font-weight: 700; }
+.item.payment .title { font-weight: 500; }
+.item.payment .amt { color: var(--ok); font-weight: 600; }
+
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+th { font-size: 13px; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+.pos { color: var(--ok); }
+.neg { color: var(--bad); }
+
+.transfer { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.transfer:last-child { border-bottom: 0; }
+.transfer .body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+.banner { background: var(--accent-soft); border-radius: 12px; padding: 10px 14px; margin: 8px 0; font-weight: 600; font-size: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); min-height: 36px; }
+.chip.fixed { padding-right: 12px; }
+.chip button { border: 0; background: none; cursor: pointer; color: var(--muted); width: 28px; height: 28px; border-radius: 50%; font-size: 18px; line-height: 1; }
+.chip button:hover { background: var(--line); }
+.inline-form { display: flex; gap: 8px; margin-top: 12px; }
+.inline-form input.emoji { width: 64px; flex: none; text-align: center; }
+
+label { display: block; font-size: 14px; font-weight: 600; color: var(--muted); margin: 10px 0 0; }
+label > input, label > select { margin-top: 4px; color: var(--text); font-weight: 400; font-size: 16px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+fieldset { border: 0; border-top: 1px solid var(--line); margin: 16px 0 0; padding: 12px 0 0; min-width: 0; }
+legend { font-weight: 700; font-size: 15px; padding: 0; }
+
+dialog { border: 0; padding: 0; border-radius: 18px; background: var(--card); color: var(--text); width: min(560px, calc(100% - 20px)); max-height: calc(100% - 20px); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+dialog::backdrop { background: rgba(20,16,12,.45); }
+.sheet { padding: 18px; }
+.sheet p { overflow-wrap: anywhere; }
+.actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+.actions .spacer { flex: 1; }
+.menu-list { display: grid; gap: 8px; }
+.hint { font-size: 14px; margin: 8px 0 0; color: var(--muted); }
+.hint:empty { display: none; }
+.hint.warn { color: var(--bad); }
+.hint.good { color: var(--ok); }
+.err { color: var(--muted); font-size: 14px; margin: 14px 0 0; }
+.err:empty { display: none; }
+.prow { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+.prow select { flex: 1.4; min-width: 0; }
+.prow input { flex: 1; min-width: 0; }
+.prow .icon-btn { font-size: 18px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--line); padding: 4px; border-radius: 10px; }
+.seg button { border: 0; background: none; border-radius: 7px; padding: 8px 4px; font-weight: 600; cursor: pointer; color: var(--muted); font-size: 14px; }
+.seg button[aria-pressed=true] { background: var(--card); color: var(--text); }
+.srow { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--text); font-weight: 500; font-size: 16px; }
+.srow .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.srow input:not([type=checkbox]) { width: 120px; flex: none; margin: 0; }
+.srow .unit { width: 52px; color: var(--muted); font-size: 14px; flex: none; }
+.empty { text-align: center; padding: 28px 12px; color: var(--muted); }
+.note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+
+/* ---------- Added for shared trips ---------- */
+.strip { position: sticky; top: 0; z-index: 5; margin: 0 -16px; padding: 8px 16px; font-size: 14px; font-weight: 600; background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+.strip.paused, .strip.unreachable, .strip.update-needed { color: var(--bad); }
+.update-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 14px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer; border: 0; width: 100%; text-align: left; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+.flag { display: block; font-size: 13px; color: var(--bad); font-weight: 600; margin-top: 2px; }
+.flag.info { color: var(--muted); font-weight: 500; }
+.flag .link { padding: 0 0 0 6px; font-size: 13px; }
+.item .meta.wrap { white-space: normal; }
+.chip.archived { opacity: .6; }
+.chip .tag { font-size: 12px; color: var(--muted); }
+.row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row .grow { min-width: 0; overflow-wrap: anywhere; }
+.pill { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.owe { font-weight: 600; margin-top: 6px; }
+.ts-box { min-height: 70px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main class="wrap" id="app"></main>
+<dialog id="dlg"></dialog>
+<input type="file" id="import-file" accept="application/json,.json" hidden>
+
+<!-- supabase-js from a CDN. crossorigin lets the service worker keep a copy for offline starts. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script src="money.js"></script>
+<script src="merge.js"></script>
+<script src="outbox.js"></script>
+<script src="store.js"></script>
+<script src="sync.js"></script>
+<script src="migrate.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

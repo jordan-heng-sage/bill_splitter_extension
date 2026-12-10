@@ -1,0 +1,10 @@
+{
+  "name": "Tab",
+  "short_name": "Tab",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#faf7f2",
+  "theme_color": "#c8553d",
+  "icons": []
+}
