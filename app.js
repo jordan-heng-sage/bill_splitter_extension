@@ -72,7 +72,7 @@ function personOptions(trip, selected) {
 // Sends a change: direct trips change at once, shared trips queue it and try to send.
 function dispatch(op) {
   const r = curRec();
-  if (!r || !op) return;
+  if (!r || !op || !Store.canEdit(r)) return;
   Store.commit(r, op);
   save(); render();
   if (r.mode === 'shared' || r.mode === 'new') Sync.kick();
@@ -102,8 +102,15 @@ function showDialog(html) {
   if (first) first.focus();
 }
 function closeDialog() { if (dlg.open) dlg.close(); }
+// The "X changed this while you were offline" note for the item in the open form.
+function clashNote(rec, id) {
+  const n = id && rec && rec.notes.find(x => x.id === id);
+  return n ? `<p class="note">${esc(Core.conflictText(n.byName || memberName(rec, n.by)))}</p>` : '';
+}
 dlg.addEventListener('close', () => {
   if (dlg.open) return;
+  const rec = curRec();
+  if (form && form.id && rec && rec.notes.some(n => n.id === form.id)) { rec.notes = rec.notes.filter(n => n.id !== form.id); save(); render(); }
   form = null;
   if (dlgResolve) { const r = dlgResolve; dlgResolve = null; r(null); }
 });
@@ -132,6 +139,8 @@ function friendlyError(e) {
   if (/BAD_CODE/.test(m)) return 'That invite link is not valid, or it has been replaced. Ask for a new one.';
   if (/LAST_OWNER/.test(m)) return 'There must be at least one owner. Make someone else an owner first.';
   if (/NOT_OWNER/.test(m)) return 'Only an owner can do that.';
+  if (/CANNOT_REMOVE/.test(m)) return 'That device cannot be removed. Owners must step down first.';
+  if (/captcha|turnstile/i.test(m)) return 'The security check did not pass. Please try again.';
   if (/NOT_MEMBER/.test(m)) return 'You are not a member of this trip.';
   if (e && e.kind === 'paused') return 'The server is paused. Ask the trip owner to resume it.';
   if (e && (e.kind === 'offline' || e.kind === 'unreachable')) return "Can't reach the server right now. Try again when you are online.";
@@ -329,6 +338,7 @@ function accessBanner(rec) {
     return `<div class="banner">Shared trip – ask for the invite link. Your copy stays here, read-only, until you join.
       <button type="button" class="link" data-action="export-trip">Export</button></div>`;
   }
+  if (rec.syncError) return `<div class="banner">This trip could not be sent: ${esc(friendlyError({ message: rec.syncError }))}</div>`;
   const rejected = rec.notes.filter(n => n.rejected);
   if (rejected.length) {
     return `<div class="banner">${plural(rejected.length, 'change was', 'changes were')} not accepted by the server.
@@ -473,7 +483,7 @@ function renderTripTab(rec, trip) {
   const details = `<section class="card"><h2>Trip details</h2>
     <form data-form="trip-details">
       <label>Name<input name="name" required maxlength="80" value="${esc(trip.name)}"></label>
-      <label>Currency<select name="currency"${locked ? ' disabled' : ''}>${currencyOptions(trip.currency)}</select></label>
+      <label>Currency<select name="currency"${locked || !isOwner(rec) ? ' disabled' : ''}>${currencyOptions(trip.currency)}</select></label>
       ${locked ? '<p class="note">The currency is fixed once the trip has expenses or payments.</p>' : ''}
       <div class="actions"><button class="btn primary">Save details</button></div>
     </form></section>`;
@@ -696,7 +706,6 @@ function openExpense(id) {
   const rec = curRec(), trip = curTrip();
   const e = id ? trip.expenses.find(x => x.id === id) : null;
   if (id && !e) return;
-  if (e && rec) { rec.notes = rec.notes.filter(n => n.id !== id); save(); }
   const cur = trip.currency;
   const keep = e ? e.payers.map(p => p.personId).concat(e.split.parts.map(p => p.personId)) : [];
   const values = { equal: {}, exact: {}, percent: {}, shares: {} };
@@ -747,6 +756,7 @@ function renderExpenseForm(focusDescription) {
 
   showDialog(`<form class="sheet" data-form="expense" novalidate>
     <h2>${f.id ? 'Edit expense' : 'Add expense'}</h2>
+    ${clashNote(curRec(), f.id)}
     <label>Description<input data-f="description" maxlength="80" value="${esc(f.description)}"${focusDescription ? ' autofocus' : ''}></label>
     <div class="row2">
       <label>Amount (${esc(trip.currency)})<input data-f="amount" inputmode="decimal" placeholder="0" value="${esc(f.amount)}"></label>
@@ -879,7 +889,6 @@ function saveExpense() {
 function openPayment(id) {
   const rec = curRec(), trip = curTrip();
   const p = id ? trip.payments.find(x => x.id === id) : null;
-  if (p && rec) { rec.notes = rec.notes.filter(n => n.id !== id); save(); }
   const act = activePeople(trip);
   form = {
     kind: 'payment', id: p ? p.id : null, createdAt: p ? p.createdAt : null,
@@ -890,6 +899,7 @@ function openPayment(id) {
   };
   showDialog(`<form class="sheet" data-form="payment" novalidate>
     <h2>${p ? 'Edit payment' : 'Add payment'}</h2>
+    ${clashNote(rec, form.id)}
     <p class="muted small">Record money one person paid back to another.</p>
     <div class="row2">
       <label>From<select data-f="from">${personOptions(trip, form.from)}</select></label>
@@ -1087,9 +1097,9 @@ document.addEventListener('submit', ev => {
     const name = String(fd.get('name') || '').trim();
     if (!name) return;
     const data = Store.data(rec), extra = {};
-    if (name !== data.name) extra.name = name;
-    if (!Core.hasEntries(data) && fd.get('currency') && fd.get('currency') !== data.currency) extra.currency = String(fd.get('currency'));
-    if (Object.keys(extra).length) dispatch(op('trip.set', extra));
+    // Name and currency go as separate changes, so a refused currency does not drop the rename.
+    if (name !== data.name) dispatch(op('trip.set', { name }));
+    if (isOwner(rec) && !Core.hasEntries(data) && fd.get('currency') && fd.get('currency') !== data.currency) dispatch(op('trip.set', { currency: String(fd.get('currency')) }));
   } else if (kind === 'add-person') {
     const name = String(fd.get('name') || '').trim();
     if (!name) return;

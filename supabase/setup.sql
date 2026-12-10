@@ -360,6 +360,7 @@ begin
           update public.categories set archived = (op ->> 'archived')::boolean where trip_id = p_trip and id = v_id;
         when 'trip.set' then
           if op ? 'currency' and (op ->> 'currency') is distinct from (select t.currency from public.trips t where t.id = p_trip) then
+            if not private.is_owner(p_trip) then raise exception 'NOT_OWNER'; end if;
             -- The currency is fixed once any entry exists, deleted ones included.
             if exists (select 1 from public.expenses where trip_id = p_trip) or exists (select 1 from public.payments where trip_id = p_trip) then
               raise exception 'CURRENCY_LOCKED';
@@ -404,6 +405,9 @@ begin
         when 'expense.delete' then
           update public.expenses set deleted_at = coalesce(deleted_at, now()) where trip_id = p_trip and id = v_id;
         when 'expense.restore' then
+          if exists (select 1 from public.expenses where trip_id = p_trip and id = v_id and deleted_at <= now() - interval '30 days') then
+            raise exception 'RESTORE_EXPIRED';
+          end if;
           update public.expenses set deleted_at = null where trip_id = p_trip and id = v_id and deleted_at > now() - interval '30 days';
 
         when 'payment.put' then
@@ -434,6 +438,9 @@ begin
         when 'payment.delete' then
           update public.payments set deleted_at = coalesce(deleted_at, now()) where trip_id = p_trip and id = v_id;
         when 'payment.restore' then
+          if exists (select 1 from public.payments where trip_id = p_trip and id = v_id and deleted_at <= now() - interval '30 days') then
+            raise exception 'RESTORE_EXPIRED';
+          end if;
           update public.payments set deleted_at = null where trip_id = p_trip and id = v_id and deleted_at > now() - interval '30 days';
 
         else raise exception 'UNKNOWN_OP';
@@ -477,6 +484,8 @@ create or replace function public.step_down(p_trip text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if not private.is_owner(p_trip) then raise exception 'NOT_OWNER'; end if;
+  -- Lock the owner rows so two owners cannot step down at the same time.
+  perform 1 from public.trip_members where trip_id = p_trip and role = 'owner' for update;
   if not exists (select 1 from public.trip_members where trip_id = p_trip and role = 'owner' and user_id <> private.me()) then
     raise exception 'LAST_OWNER';
   end if;
@@ -490,12 +499,15 @@ begin
   if not private.is_owner(p_trip) then raise exception 'NOT_OWNER'; end if;
   if p_user = private.me() then raise exception 'USE_LEAVE'; end if;
   delete from public.trip_members where trip_id = p_trip and user_id = p_user and role = 'member';
+  if not found then raise exception 'CANNOT_REMOVE'; end if;
 end $$;
 
 -- Leaves the trip. Entries added stay in the trip.
 create or replace function public.leave_trip(p_trip text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- Lock the owner rows so two owners cannot leave at the same time.
+  if private.is_owner(p_trip) then perform 1 from public.trip_members where trip_id = p_trip and role = 'owner' for update; end if;
   if private.is_owner(p_trip)
      and not exists (select 1 from public.trip_members where trip_id = p_trip and role = 'owner' and user_id <> private.me()) then
     raise exception 'LAST_OWNER';

@@ -30,6 +30,10 @@ const Migrate = (() => {
       let server = null;
       try { server = await api.getTrip(rec.id); } catch (e) { if (!/NOT_MEMBER/.test(e.message)) throw e; }
       if (server) {            // already ours (an earlier run got this far)
+        if (C.fingerprint(api.pickData(server)) !== C.fingerprint(rec.base)) {
+          out.result = 'kept'; out.detail = 'Balances did not match the server copy, so the trip stays on this phone.';
+          return out;
+        }
         api.applyServerCopy(rec, server); rec.mode = 'shared'; out.result = 'moved'; return out;
       }
       if (await api.tripExists(rec.id)) { rec.mode = 'foreign'; out.result = 'foreign'; return out; }

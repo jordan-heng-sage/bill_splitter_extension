@@ -6,6 +6,7 @@ const Sync = (() => {
   const state = { error: null, sending: false, signedIn: false };
   let client = null, hooks = null, running = false, again = false, timer = null, touched = false;
   const channels = new Map();
+  const STOPPING = ['paused', 'update', 'offline', 'unreachable'];   // errors that end the whole sync run
 
   const configured = () => !!(cfg.SUPABASE_URL && cfg.SUPABASE_KEY);
   const available = () => configured() && !!client;
@@ -15,6 +16,7 @@ const Sync = (() => {
   async function trackedFetch(...args) {
     const res = await fetch(...args);
     if (res.status === 540) state.error = 'paused';
+    else if (state.error === 'paused') state.error = null;   // paused follows the latest response only
     return res;
   }
 
@@ -42,9 +44,10 @@ const Sync = (() => {
     return data;
   }
   const V = () => cfg.APP_VERSION;
+  const uid = () => crypto.randomUUID();
 
   function setError(e) {
-    state.error = (e && ['paused', 'update', 'offline', 'unreachable'].includes(e.kind)) ? e.kind : state.error;
+    state.error = (e && STOPPING.includes(e.kind)) ? e.kind : state.error;
     hooks.status();
   }
 
@@ -81,7 +84,7 @@ const Sync = (() => {
     try {
       applyServerCopy(rec, await call('get_trip', { p_trip: rec.id, p_version: V() }));
     } catch (e) {
-      if (/NOT_MEMBER/.test(e.message)) { rec.mode = 'readonly'; rec.lostReason = 'removed'; return; }
+      if (/NOT_MEMBER/.test(e.message)) { rec.mode = 'readonly'; rec.lostReason = 'removed'; unsubscribe(rec.id); return; }
       throw e;
     }
   }
@@ -101,14 +104,26 @@ const Sync = (() => {
 
   async function syncTrip(rec) {
     if (rec.mode === 'new') {
-      const res = await call('create_trip', { p_snapshot: rec.base, p_version: V() });
-      rec.mode = 'shared'; rec.role = 'owner'; rec.joinCode = res.joinCode;
+      if (await call('trip_exists', { p_id: rec.id })) {
+        // Already on the server (an imported copy, or a create whose reply was lost).
+        let server = null;
+        try { server = await call('get_trip', { p_trip: rec.id, p_version: V() }); }
+        catch (e) { if (!/NOT_MEMBER/.test(e.message)) throw e; }
+        if (!server) { rec.mode = 'foreign'; return; }
+        const local = C.clone(rec.base);
+        applyServerCopy(rec, server);
+        rec.ops = C.missingOps(rec.base, local, uid);
+        rec.mode = 'shared';
+      } else {
+        const res = await call('create_trip', { p_snapshot: rec.base, p_version: V() });
+        rec.mode = 'shared'; rec.role = 'owner'; rec.joinCode = res.joinCode;
+      }
     }
     if (rec.mode !== 'shared') return;
     try { await push(rec); await pull(rec); }
     catch (e) {
       // Removed from the trip, or the trip was deleted: keep a read-only copy and any unsent changes.
-      if (/NOT_MEMBER/.test(e.message)) { rec.mode = 'readonly'; rec.lostReason = 'removed'; return; }
+      if (/NOT_MEMBER/.test(e.message)) { rec.mode = 'readonly'; rec.lostReason = 'removed'; unsubscribe(rec.id); return; }
       throw e;
     }
     // Names in conflict notes need the member list, so they are resolved after the pull.
@@ -126,12 +141,17 @@ const Sync = (() => {
         const work = store.trips.filter(t => t.mode === 'shared' || t.mode === 'new');
         if (!work.length) break;
         touched = true;
+        state.error = null;                                          // each attempt starts clean
         if (!online()) { state.error = 'offline'; break; }
-        if (!(await hasSession())) { state.error = null; break; }   // sign-in needs a person (CAPTCHA)
-        state.sending = true; hooks.status();
+        if (!(await hasSession())) break;                            // sign-in needs a person (CAPTCHA)
+        if (pendingTotal() || work.some(t => t.mode === 'new')) { state.sending = true; hooks.status(); }
         for (const rec of work) {
-          try { await syncTrip(rec); state.error = null; subscribe(rec); }
-          catch (e) { setError(e); break; }
+          try { await syncTrip(rec); state.error = null; rec.syncError = null; subscribe(rec); }
+          catch (e) {
+            setError(e);
+            if (e && STOPPING.includes(e.kind)) break;
+            rec.syncError = (e && e.message) || 'Request failed';   // this trip only: the others still sync
+          }
           finally { hooks.save(); }
         }
       } while (again);
@@ -180,10 +200,10 @@ const Sync = (() => {
 
   function status() {
     const store = hooks.store();
-    const owner = store.trips.find(t => t.mode === 'shared' && t.ownerName);
+    const active = store.trips.find(t => t.id === store.activeTripId) || store.trips.find(t => t.mode === 'shared');
     return OB.statusStrip({
       configured: configured(), online: online(), error: state.error, sending: state.sending,
-      pending: pendingTotal(), ownerName: owner && owner.ownerName,
+      pending: pendingTotal(), ownerName: active && active.ownerName,
     });
   }
 

@@ -54,7 +54,7 @@ const Store = (() => {
 
   // Applies an op. Direct trips change at once. Shared trips queue it for sending.
   function commit(rec, op) {
-    if (!op) return;
+    if (!op || !canEdit(rec)) return;
     if (isDirect(rec)) C.applyOp(rec.base, op, { ts: new Date().toISOString(), by: null });
     else OB.enqueue(rec, op);
   }

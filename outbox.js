@@ -22,11 +22,11 @@ const Outbox = (() => {
   // Returns null when fully synced, otherwise { kind, text }.
   function statusStrip({ configured, online, error, sending, pending, ownerName }) {
     if (!configured) return null;
+    if (online === false || error === 'offline') return { kind: 'offline', text: pending ? `Offline. ${pending} ${pending === 1 ? 'change' : 'changes'} waiting.` : 'Offline.' };
     if (error === 'paused') return { kind: 'paused', text: `Server paused. Ask ${ownerName || 'the trip owner'} to resume it.` };
     if (error === 'update') return { kind: 'update-needed', text: 'Please update the app. Your changes are waiting.' };
-    if (online === false || error === 'offline') return { kind: 'offline', text: pending ? `Offline. ${pending} ${pending === 1 ? 'change' : 'changes'} waiting.` : 'Offline.' };
     if (error === 'unreachable') return { kind: 'unreachable', text: pending ? `Can't reach server. ${pending} ${pending === 1 ? 'change' : 'changes'} waiting.` : "Can't reach server." };
-    if (sending) return { kind: 'sending', text: 'Sending...' };
+    if (sending) return { kind: 'sending', text: 'Sending…' };
     if (pending) return { kind: 'sending', text: `${pending} ${pending === 1 ? 'change' : 'changes'} waiting to send.` };
     return null;
   }

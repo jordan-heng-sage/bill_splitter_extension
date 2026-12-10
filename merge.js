@@ -96,6 +96,8 @@ const Core = (() => {
       }
       case 'expense.restore': case 'payment.restore': {
         const r = listFor(data, op.t.split('.')[0]).find(x => x.id === op.id);
+        // Items deleted more than RESTORE_DAYS ago cannot be restored.
+        if (r && r.deletedAt && (ctx.ts ? Date.parse(ctx.ts) : Date.now()) - Date.parse(r.deletedAt) > RESTORE_DAYS * DAY_MS) break;
         if (r) r.deletedAt = null;
         break;
       }
